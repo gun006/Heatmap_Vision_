@@ -1,0 +1,106 @@
+<!-- scene.html
+Three.js viewer that loads ./assets/pointcloud.json and renders a realistic colored point cloud.
+Open this file with Live Server (VS Code) while app.py is running to see live updates.
+-->
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>HoloVision — Realistic Point Cloud Viewer</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+    #container { width: 100%; height: 100vh; }
+    #info { position: absolute; top: 10px; left: 10px; color: #fff; font-family: Arial; z-index: 10; }
+  </style>
+</head>
+<body>
+<div id="container"></div>
+<div id="info">HoloVision — Realistic Point Cloud Viewer<br>Press and drag to orbit, scroll to zoom.</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.152.2/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.152.2/examples/js/controls/OrbitControls.js"></script>
+
+<script>
+const container = document.getElementById('container');
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.01, 100);
+camera.position.set(0, 0, 1.5);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+container.appendChild(renderer.domElement);
+
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.1;
+
+// light subtle ambient
+const ambient = new THREE.AmbientLight(0xffffff, 0.6);
+scene.add(ambient);
+const dir = new THREE.DirectionalLight(0xffffff, 0.6);
+dir.position.set(0.5, 1, 0.5);
+scene.add(dir);
+
+let pointCloud = null;
+let geometry = null;
+let material = null;
+
+async function loadPointCloudJSON(url) {
+    try {
+        const res = await fetch(url + '?t=' + Date.now());
+        const data = await res.json();
+        const pts = data.points;
+
+        const positions = new Float32Array(pts.length * 3);
+        const colors = new Float32Array(pts.length * 3);
+        for (let i = 0; i < pts.length; i++) {
+            const p = pts[i];
+            positions[3*i] = p.x;
+            positions[3*i+1] = p.y;
+            positions[3*i+2] = p.z;
+            colors[3*i] = p.r / 255.0;
+            colors[3*i+1] = p.g / 255.0;
+            colors[3*i+2] = p.b / 255.0;
+        }
+
+        if (geometry) geometry.dispose();
+        geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+        if (material) material.dispose();
+        material = new THREE.PointsMaterial({ size: 0.008, vertexColors: true });
+
+        if (pointCloud) scene.remove(pointCloud);
+        pointCloud = new THREE.Points(geometry, material);
+        scene.add(pointCloud);
+    } catch (e) {
+        console.warn('Could not load point cloud:', e);
+    }
+}
+
+// initial load
+loadPointCloudJSON('./assets/pointcloud.json');
+
+// update periodically
+setInterval(() => {
+    loadPointCloudJSON('./assets/pointcloud.json');
+}, 300);
+
+function animate() {
+    requestAnimationFrame(animate);
+    controls.update();
+    renderer.render(scene, camera);
+}
+animate();
+
+window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>
